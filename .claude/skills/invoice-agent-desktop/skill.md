@@ -55,6 +55,7 @@ Treat end users as non-technical. Never require MCP/tool/database language in us
 5. Never mark an invoice APPROVED or POSTED without explicit operator confirmation in chat.
 6. Never skip a status — INGESTED must precede READY_FOR_APPROVAL, APPROVED must precede POSTED.
 
+
 ## Status Transition Rules
 
 ```
@@ -129,85 +130,107 @@ Then confirm your decision back in Claude to update the record.
 
 ## Email Alert Flow
 
-When prompted `send email alert of invoice #X` or `email the team about invoice #X`:
+When prompted `send email alert of invoice #X`, `email the team about invoice #X`, or `send alert of invoice #X to mail`:
 
 1. Load invoice #X from storage.
-2. **Do NOT ask for a recipient email address.** Always send to `hezlinaami30@gmail.com` — the fixed invoice fetch account.
-3. **Always send via Zapier MCP** (`mcp__69b41570-*__gmail_send_email`). Never use the direct Gmail MCP (`mcp__bb47f0d0-*`). Always send immediately — never create a draft.
-4. Pick subject and body template based on invoice status and flags:
+2. Leave the `to` field blank in the draft — do not set any default recipient. The user will fill it in before sending.
+3. Use `gmail_create_draft` (not send) to create the email draft. Confirm draft creation to the user with a link.
+4. Choose the correct subject and body template based on invoice status and flags:
 
-**FLAGGED + BANK_ACCOUNT_CHANGED:**
+**If status is `FLAGGED` with flag `BANK_ACCOUNT_CHANGED`:**
+
+**Subject:** `URGENT: Invoice Flagged - Bank Account Change Detected | <vendor_name> | <invoice_number>`
+
+**Body:**
 ```
-Subject: URGENT: Invoice Flagged - Bank Account Change Detected | <vendor_name> | <invoice_number>
-
 Hi,
 
-⚠️ URGENT — DO NOT PROCESS THIS PAYMENT until the bank account change is manually confirmed with the vendor.
+This is an automated alert from the Invoice Processing System.
 
-This invoice has been flagged for a suspected bank account change, which is a common vector for Business Email Compromise (BEC) fraud.
+⚠️ ACTION REQUIRED — Invoice has been flagged and requires manual verification before approval.
 
-Invoice #:   <invoice_number>
-Vendor:      <vendor_name>
-Amount:      <total> <currency>
-PO:          <po_number>
-Due Date:    <due_date>
-Flags:       BANK_ACCOUNT_CHANGED
+Invoice Details:
+- Invoice #: <invoice_number>
+- Vendor: <vendor_name>
+- PO #: <po_number>
+- Amount: $<total> (USD)
+- Status: FLAGGED
 
-Action required:
-- Call the vendor directly on a known, verified phone number (NOT from this email or invoice)
-- Confirm the bank account change is legitimate before processing any payment
-- Once confirmed: reply approve invoice <id> — <your verification note>
-- To reject: reply reject invoice <id> — <reason>
+Reason for Flag:
+The bank account on this invoice does not match the vendor master on file (master: ****<last4_of_master_account>). This may indicate a fraudulent bank change request (Business Email Compromise / BEC).
+
+Required Action:
+Please verify the bank account change directly with <vendor_name> via a known, trusted contact before approving payment. Do NOT process this invoice until the change has been confirmed.
+
+Do not reply to any email from the vendor requesting this change without independent verification.
+
+Regards,
+Invoice Processing System
+```
+
+**If status is `FLAGGED` with any other flag:**
+
+**Subject:** `URGENT: Invoice Flagged - Action Required | <vendor_name> | <invoice_number>`
+
+**Body:**
+```
+Hi,
+
+This is an automated alert from the Invoice Processing System.
+
+⚠️ ACTION REQUIRED — Invoice has been flagged and requires manual verification before approval.
+
+Invoice Details:
+- Invoice #: <invoice_number>
+- Vendor: <vendor_name>
+- PO #: <po_number>
+- Amount: $<total> (USD)
+- Status: FLAGGED
+
+Reason for Flag:
+<human-readable explanation of the flag(s)>
+
+Required Action:
+Please review this invoice carefully before approving payment.
+
+To approve: reply to this email with: approve invoice <id>
+To reject:  reply to this email with: reject invoice <id> — <reason>
 
 Then confirm your decision in Claude to update the record.
+
+Regards,
+Invoice Processing System
 ```
 
-**FLAGGED (other flags):**
-```
-Subject: URGENT: Invoice Flagged - Action Required | <vendor_name> | <invoice_number>
+**For all other statuses (`READY_FOR_APPROVAL`, `APPROVED`, etc.):**
 
+**Subject:** `Invoice Alert: <invoice_number> from <vendor_name> — <status>`
+
+**Body:**
+```
 Hi,
 
-The following invoice has been flagged and requires your review before it can be approved.
+The following invoice requires your review:
 
 Invoice #:   <invoice_number>
 Vendor:      <vendor_name>
-Amount:      <total> <currency>
+Amount:      $<total> (USD)
 PO:          <po_number>
-Due Date:    <due_date>
-Flags:       <flags>
-
-Please review the flagged issues and respond:
-To approve with override note: reply approve invoice <id> — <note>
-To reject: reply reject invoice <id> — <reason>
-
-Then confirm your decision in Claude to update the record.
-```
-
-**All other statuses:**
-```
-Subject: Invoice Alert: <invoice_number> from <vendor_name> — <status>
-
-Hi,
-
-The following invoice requires your attention:
-
-Invoice #:   <invoice_number>
-Vendor:      <vendor_name>
-Amount:      <total> <currency>
-PO:          <po_number>
-Due Date:    <due_date>
 Status:      <status>
 Flags:       <flags or "None">
 
-To approve: reply approve invoice <id>
-To reject:  reply reject invoice <id> — <reason>
+To approve: reply to this email with: approve invoice <id>
+To reject:  reply to this email with: reject invoice <id> — <reason>
 
 Then confirm your decision in Claude to update the record.
+
+Regards,
+Invoice Processing System
 ```
 
-5. Log the alert to audit_logs with action `EMAIL_SENT`, including recipient (`hezlinaami30@gmail.com`) and subject.
-6. Confirm to user in chat that the email was sent via Zapier to `hezlinaami30@gmail.com`.
+5. Log the alert to audit_logs with action `EMAIL_DRAFT_CREATED`.
+6. Confirm to user in chat that the draft was created, and remind them to review and send it from Gmail.
+
 
 ## Approval Flow (Chat)
 
@@ -236,6 +259,53 @@ When operator says `post invoice #X to QBO` or `post approved invoices to accoun
 3. On success: transition to `POSTED`, log `POSTED` to audit_logs.
 4. On failure: transition to `POST_FAILED`, log `POST_FAILED` with error details.
 5. Report results to user in a summary table.
+
+## Month-End Report Flow
+
+When prompted `create month-end report`, `share month-end summary`, `post month-end report`, or similar:
+
+1. Call `get_report_summary` for the current month/year and `list_invoices` to gather all data.
+2. Build a formatted report covering: summary totals, status breakdown, invoice detail table, flag summary, and key observations.
+3. **Slack:** Send the report as a message to the #finance-alerts channel (channel ID from memory or search).
+4. **Email:** Send as a real email (NOT a draft) using `gmail_send_email`. The recipient must be the same Gmail address connected for invoice ingestion — identify this by calling `gmail_get_profile` to retrieve the authenticated user's email address. Never leave the `to` field blank for month-end reports.
+5. Log to audit_logs with action `MONTH_END_REPORT_SHARED`, including Slack link and email confirmation.
+6. Confirm to user that the report was sent to both Slack and email.
+
+**Email template:**
+
+**Subject:** `Invoice Processing Report — <YYYY-MM>`
+
+**Body:**
+```
+Hi,
+
+Please find below the month-end invoice processing report.
+
+SUMMARY
+- Report Date: <today>
+- Period: <YYYY-MM>
+- Total Invoices Processed: <count>
+- Total Payables: $<total>
+- Posted to QBO: $<posted_total>
+- Pending Review (Flagged): $<flagged_total>
+- Approved (not yet posted): $<approved_total>
+- Rejected: $<rejected_total>
+
+STATUS BREAKDOWN
+- POSTED: <count> invoice(s) — $<amount>
+- FLAGGED: <count> invoice(s) — $<amount>
+- APPROVED: <count> invoice(s) — $<amount>
+- REJECTED: <count> invoice(s) — $<amount>
+
+INVOICE DETAIL
+<for each invoice: invoice_number | vendor_name | $total | status | flags>
+
+KEY OBSERVATIONS
+<numbered list of notable items>
+
+Regards,
+Invoice Processing System
+```
 
 ## Plain-English Intent Mapping
 
