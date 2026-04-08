@@ -1,4 +1,4 @@
-# PROJECT_2_CLAUDECODE_ZAPIERMCP
+# Invoice Processing AI Agent using Claude Code and Zapier MCP Server
 
 This project has **no backend service**.  
 Everything runs from Claude Desktop Code mode using:
@@ -25,13 +25,15 @@ Everything runs from Claude Desktop Code mode using:
 
 ## One-Time Setup
 
-### 1) Python deps for MCP server
+### 1) Make sure you have Python 3.11 or higher installed on your computer.
+
+### 2) Python deps for MCP server
 
 ```powershell
-pip install mcp
+pip install mcp pdfplumber pypdf
 ```
 
-### 2) Initialize local SQLite storage
+### 3) Initialize local SQLite storage
 
 ```powershell
 python scripts/init_storage.py
@@ -41,7 +43,7 @@ This creates:
 
 - `storage/invoice_agent.db`
 
-### 3) Load MCP server in Claude Desktop
+### 4) Load MCP server in Claude Desktop
 
 `.mcp.json` is already included.  
 Restart Claude Desktop after opening this folder so MCP tools load (`sqlite_store`).
@@ -49,7 +51,7 @@ Restart Claude Desktop after opening this folder so MCP tools load (`sqlite_stor
 ## Desktop-Only Execution Flow
 
 1. Open Claude Desktop -> **Code**.
-2. Select folder: `PROJECT_2_CLAUDECODE_ZAPIERMCP`.
+2. Select folder: `project-invoice-automation-zapier`.
 3. Use skill instructions from `invoice-agent-desktop`.
 4. Run workflow conversationally:
    - pull/process invoice emails
