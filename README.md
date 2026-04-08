@@ -1,4 +1,4 @@
-# Invoice Processing AI Agent using Claude Code and Zapier MCP Server
+# Invoice Processing AI Agent using Claude Code 
 
 This project has **no backend service**.  
 Everything runs from Claude Desktop Code mode using:
