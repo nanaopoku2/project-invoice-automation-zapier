@@ -91,3 +91,4 @@ Detailed setup guide:
 - One operator only: `finance_admin`
 - Full rights for all steps (ingest, approval, posting, reporting)
 - Authorization and guardrails are defined in the skill and enforced in workflow prompts
+"# project-invoice-automation-zapier" 
